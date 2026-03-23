@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试库加载</title>
+    <script src="jspdf.umd.min.js"></script>
+    <script src="xlsx.full.min.js"></script>
+</head>
+<body>
+    <h1>测试库加载状态</h1>
+    <div id="status"></div>
+    
+    <script>
+        const statusDiv = document.getElementById('status');
+        let html = '<h2>库加载状态：</h2><ul>';
+        
+        // 检查jsPDF
+        let jsPDFLoaded = false;
+        if (typeof window !== 'undefined') {
+            if (window.jspdf && window.jspdf.jsPDF) {
+                html += '<li style="color: green;">✓ jsPDF 已成功加载 (window.jspdf.jsPDF)</li>';
+                jsPDFLoaded = true;
+            } else if (window.jsPDF) {
+                html += '<li style="color: green;">✓ jsPDF 已成功加载 (window.jsPDF)</li>';
+                jsPDFLoaded = true;
+            } else if (typeof jsPDF !== 'undefined') {
+                html += '<li style="color: green;">✓ jsPDF 已成功加载 (全局 jsPDF)</li>';
+                jsPDFLoaded = true;
+            }
+        }
+        if (!jsPDFLoaded) {
+            html += '<li style="color: red;">✗ jsPDF 加载失败</li>';
+        }
+        
+        // 检查SheetJS (XLSX)
+        if (typeof XLSX !== 'undefined') {
+            html += '<li style="color: green;">✓ SheetJS (XLSX) 已成功加载</li>';
+        } else {
+            html += '<li style="color: red;">✗ SheetJS (XLSX) 加载失败</li>';
+        }
+        
+        html += '</ul>';
+        
+        // 测试基本功能
+        html += '<h2>功能测试：</h2><ul>';
+        
+        try {
+            // 测试jsPDF
+            let doc;
+            if (window.jspdf && window.jspdf.jsPDF) {
+                doc = new window.jspdf.jsPDF();
+            } else if (window.jsPDF) {
+                doc = new window.jsPDF();
+            } else if (typeof jsPDF !== 'undefined') {
+                doc = new jsPDF();
+            } else {
+                throw new Error('jsPDF 构造函数未找到');
+            }
+            doc.text('Hello world!', 10, 10);
+            html += '<li style="color: green;">✓ jsPDF 创建文档成功</li>';
+        } catch (e) {
+            html += '<li style="color: red;">✗ jsPDF 创建文档失败: ' + e.message + '</li>';
+        }
+        
+        try {
+            // 测试XLSX
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet([['测试', '数据'], [1, 2]]);
+            XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+            html += '<li style="color: green;">✓ SheetJS 创建工作簿成功</li>';
+        } catch (e) {
+            html += '<li style="color: red;">✗ SheetJS 创建工作簿失败: ' + e.message + '</li>';
+        }
+        
+        html += '</ul>';
+        statusDiv.innerHTML = html;
+    </script>
+</body>
+</html> 

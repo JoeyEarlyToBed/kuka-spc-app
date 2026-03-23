@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>I-MR 控制图分析 (含正态检验)</title>
+    <script src="echarts.min.js"></script>
+    <script src="spc-utils.js"></script>
+    <script src="https://aigc.midea.com/dify/embed.min.js"   defer></script>
+    <!-- 添加导出功能所需的库 -->
+    <script src="jspdf.umd.min.js"></script>
+    <script src="xlsx.full.min.js"></script>
+    <script>
+        window.difyChatbotConfig = {
+            token: 'S4RpOTn1R8zqd5yh',
+            baseUrl: 'https://aigc.midea.com/dify'
+        }
+    </script>
+    <script>
+        window.MathJax = {
+            tex: {
+            inlineMath: [['$', '$'], ['\\(', '\\)']]
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="tex-svg.js"> </script>
+    <style>
+        /* CSS (保持不变) */
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; padding: 20px; background-color: #f8f9fa; color: #333; line-height: 1.6; }
+        h1, h2, h3 { margin-top: 1.8rem; margin-bottom: 1rem; font-weight: 600; color: #1a202c; }
+        h1 { font-size: 1.75rem; margin-top: 0; }
+        h2 { font-size: 1.25rem; border-bottom: 1px solid #eee; padding-bottom: 0.5rem;}
+        h3 { font-size: 1.1rem; color: #2d3748; margin-top: 1.5rem; }
+        .container-section { background-color: #fff; padding: 1.5rem; border-radius: 8px; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); margin-bottom: 1.8rem; overflow: hidden; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem 1.5rem; }
+        .stats-grid div p { margin-bottom: 0.5rem; font-size: 0.95rem; }
+        .stats-grid strong { display: inline-block; min-width: 190px; color: #4a5568; font-weight: 500;}
+        .chart-container { width: 100%; height: 380px; margin-bottom: 1rem; }
+        .limits-info, .normality-info, .rules-card { margin-top: 1rem; padding: 1rem; background-color: #f7fafc; border-radius: 4px; border: 1px solid #e2e8f0; font-size: 0.9rem; }
+        .limits-info p, .normality-info p { margin: 0.4rem 0; }
+        .limits-info strong, .normality-info strong { display: inline-block; min-width: 160px; color: #4a5568; font-weight: 500;}
+        .normality-info { text-align: center; }
+        table { width: 100%; border-collapse: collapse; background-color: white; margin-bottom: 1.5rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); border-radius: 8px; overflow: hidden; }
+        th, td { border: 1px solid #e2e8f0; padding: 0.75rem 1rem; text-align: left; font-size: 0.9rem; }
+        th { background-color: #f7fafc; font-weight: 600; color: #4a5568; }
+        td:nth-child(3) { font-weight: 500; color: #2d3748; } /* Value */
+        td:nth-child(4) { font-style: italic; color: #718096; } /* Evaluation */
+        .stability-summary ul { margin-top: 0.5rem; padding-left: 20px; list-style-type: disc; }
+        .stability-summary li { margin-bottom: 0.3rem; }
+        /* MSA 分辨率警告横幅 */
+        .msa-banner { display:none; padding: 0.85rem 1.1rem; border-radius: 7px; margin-bottom: 1rem;
+                      border-left: 5px solid; font-size: 0.92rem; line-height: 1.6; }
+        .msa-banner.msa-warn    { background:#fff1f0; border-color:#cf1322; color:#5c0011; }
+        .msa-banner.msa-caution { background:#fffbe6; border-color:#d46b08; color:#612500; }
+        .msa-banner.msa-pass    { background:#f6ffed; border-color:#389e0d; color:#135200; }
+        .msa-banner .msa-title  { font-weight:700; font-size:0.97rem; margin-bottom:0.3rem; }
+        .msa-banner ul          { margin:0.3rem 0 0 0; padding-left:1.2rem; }
+        .msa-banner li          { margin-bottom:0.15rem; }
+        .msa-banner .msa-meta   { margin-top:0.5rem; font-size:0.82rem; opacity:0.8; }
+        .rules-card { background-color: #fffcf5; border-color: #fde68a; }
+        .rules-card summary { font-weight: 600; cursor: pointer; color: #92400e; }
+        .rules-card ul { list-style-type: none; padding-left: 0; margin-top: 10px;}
+        .rules-card li { margin-bottom: 5px; border-bottom: 1px dashed #eee; padding-bottom: 5px; }
+        .rules-card li strong { color: #b45309; }
+        .rules-card li p.rules-card-meaning {
+            margin-top: 4px;
+            margin-bottom: 8px;
+            padding-left: 15px;
+            font-size: 0.85em;
+            color: #555;
+        }
+        .rules-card li p.rules-card-meaning em {
+            font-weight: bold;
+            margin-right: 5px;
+        }
+        .error-message { color: red; font-weight: bold; margin-top: 1rem; background-color: #fff5f5; border: 1px solid #fc8181; padding: 0.8rem; border-radius: 4px; }
+        .hidden { display: none !important; }
+        #dify-chatbot-bubble-button {
+            background-color: #1C64F2 !important;
+            position: fixed !important; /* 强制使用 fixed 定位 */
+            cursor: grab !important; /* 添加抓取手势光标 */
+            user-select: none; /* 防止拖动时选中文本 */
+            bottom: 20px;
+            right: 20px;
+        }
+
+        #dify-chatbot-bubble-button:active {
+            cursor: grabbing !important; /* 按下时变为抓紧手势 */
+        }
+    </style>
+</head>
+<body>
+
+    <h1>I-MR 控制图分析 (含正态检验)</h1>
+    <div id="error-container" class="error-message hidden"></div>
+
+    <div class="container-section">
+        <h2>基本统计信息</h2>
+        <div class="stats-grid"><div><p><strong>数据点数量 (k):</strong> <span id="pointCountK"></span></p><p><strong>个体值均值 (Ī):</strong> <span id="iBar"></span></p><p><strong>移动极差均值 (MR̄):</strong> <span id="mrBar"></span></p></div><div><p><strong>规格上限 (USL):</strong> <span id="usl"></span></p><p><strong>规格下限 (LSL):</strong> <span id="lsl"></span></p><p><strong>过程标准差估计 (σ̂ = MR̄/d₂):</strong> <span id="sigmaMRbar"></span></p><p><strong>整体样本标准差 (s):</strong> <span id="sampleStdDevS"></span></p></div></div><div style="margin-top: 1rem; font-size: 0.9rem; color: #4a5568;"><p><strong>控制图常数 (n=2):</strong> E₂=<span id="constE2"></span>, D₃=<span id="constD3"></span>, D₄=<span id="constD4"></span>, d₂=<span id="constd2"></span></p></div>
+    </div>
+    <div class="container-section">
+         <h2>正态性检验</h2>
+         <!-- 双图布局：左侧直方图 + 右侧 Q-Q 图 -->
+         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+             <div style="flex: 1; min-width: 280px;">
+                 <h3 style="font-size:1rem; margin-bottom:6px; color:#4a5568;">直方图 + 正态曲线</h3>
+                 <div id="normality-chart-container" class="chart-container" style="height:320px;"></div>
+             </div>
+             <div style="flex: 1; min-width: 280px;">
+                 <h3 style="font-size:1rem; margin-bottom:6px; color:#4a5568;">正态概率图 (Q-Q Plot)</h3>
+                 <div id="qq-chart-container" class="chart-container" style="height:320px;"></div>
+             </div>
+         </div>
+         <div id="normality-info" class="normality-info" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:6px 20px; text-align:left; margin-top:10px;">
+              <p><strong>偏度 (Skewness):</strong> <span id="skewness"></span></p>
+              <p><strong>峰度 (Kurtosis):</strong> <span id="kurtosis"></span></p>
+              <p><strong>SW 统计量 (W):</strong> <span id="sw-w-stat"></span></p>
+              <p><strong>SW p 值:</strong> <span id="sw-p-value"></span></p>
+              <p style="grid-column: 1/-1;"><strong>综合结论:</strong> <span id="normality-conclusion"></span></p>
+         </div>
+         <details style="margin-top:10px; font-size:0.88rem; color:#555; background:#f7fafc; border:1px solid #e2e8f0; border-radius:4px; padding:8px 12px;">
+             <summary style="cursor:pointer; font-weight:600; color:#4a5568;">正态性检验说明</summary>
+             <ul style="margin:8px 0 0 0; padding-left:20px; line-height:1.8;">
+                 <li><strong>直方图 + 正态曲线：</strong>直观对比数据频率分布与理论正态曲线形状。</li>
+                 <li><strong>Q-Q 图：</strong>纵轴为样本分位数，横轴为标准正态分位数。点越接近参考直线，正态性越好。</li>
+                 <li><strong>偏度 (Skewness)：</strong>衡量分布不对称性，0 为完全对称，正值右偏，负值左偏。</li>
+                 <li><strong>峰度 (Kurtosis)：</strong>超额峰度，0 为正态，正值尖峰厚尾，负值平峰薄尾。</li>
+                 <li><strong>Shapiro-Wilk 检验 (SW)：</strong>基于数据排序与期望正态顺序统计量的相关性，是小样本 (n ≤ 50) 的首选方法。p ≥ 0.05 表示无法在 5% 显著水平下拒绝正态假设。</li>
+             </ul>
+         </details>
+     </div>
+    <div class="container-section">
+        <h2>控制图</h2>
+        <div id="i-chart-section">
+            <h3>个体值 (I) 控制图</h3>
+            <div id="i-chart-container" class="chart-container"></div>
+            <div class="limits-info">
+                <p><strong>中心线 (CL = Ī):</strong> <span id="iCL"></span></p>
+                <p><strong>上控制限 (UCL = Ī + 3σ̂):</strong> <span id="iUCL"></span></p>
+                <p><strong>下控制限 (LCL = Ī - 3σ̂):</strong> <span id="iLCL"></span></p>
+                <p><strong>+2σ:</strong> <span id="iUCL2Sigma"></span></p><p><strong>+1σ:</strong> <span id="iUCL1Sigma"></span></p><p><strong>-1σ:</strong> <span id="iLCL1Sigma"></span></p><p><strong>-2σ:</strong> <span id="iLCL2Sigma"></span></p>
+                <p><strong>(规格上限 USL):</strong> <span id="iUSL"></span></p><p><strong>(规格下限 LSL):</strong> <span id="iLSL"></span></p>
+            </div>
+        </div>
+        <hr style="margin: 2rem 0; border: none; border-top: 1px solid #eee;">
+        <div id="mr-chart-section">
+            <h3>移动极差 (MR) 控制图</h3>
+            <div id="mr-chart-container" class="chart-container"></div>
+            <div class="limits-info">
+                <p><strong>中心线 (CL = MR̄):</strong> <span id="mrCL"></span></p><p><strong>上控制限 (UCL = D₄*MR̄):</strong> <span id="mrUCL"></span></p><p><strong>下控制限 (LCL = D₃*MR̄):</strong> <span id="mrLCL"></span></p>
+            </div>
+        </div>
+    </div>
+    <div class="container-section">
+        <h2>过程能力 / 性能分析</h2>
+        <table><thead><tr><th>指标</th><th>计算标准差来源</th><th>值</th><th>评价 (AIAG 5级标准)</th></tr></thead><tbody><tr><td>Cp</td><td>σ̂ = MR̄/d₂</td><td id="cp-mrbar-val"></td><td id="cp-mrbar-eval"></td></tr><tr><td>Cpk</td><td>σ̂ = MR̄/d₂</td><td id="cpk-mrbar-val"></td><td id="cpk-mrbar-eval"></td></tr><tr><td>Pp</td><td>s (整体样本标准差)</td><td id="pp-val"></td><td id="pp-eval"></td></tr><tr><td>Ppk</td><td>s (整体样本标准差)</td><td id="ppk-val"></td><td id="ppk-eval"></td></tr></tbody></table><div style="margin-top: 1rem; font-size: 0.9rem; color: #4a5568;"><p>说明:</p><ul><li>I-MR 图中，过程标准差通常使用基于组内变异 (移动极差平均值) 的估计值 σ̂ = MR̄/d₂ (d₂=1.128)。Cp/Cpk 基于此 σ̂。</li><li>Pp/Ppk 使用基于所有数据点的整体样本标准差 s，反映过程实际性能。</li><li>当过程稳定受控时，Cp ≈ Pp 且 Cpk ≈ Ppk。MR̄/d₂ 对异常值更敏感，s 更稳健。</li><li>评价标准参照 AIAG SPC 第二版：特优 ≥1.67 / 优秀 1.33~1.67 / 需改进 1.00~1.33 / 不合格 0.67~1.00 / 严重不合格 &lt;0.67。</li></ul></div>
+    </div>
+    <div class="container-section">
+         <h2>过程分析结论</h2>
+         <!-- MSA 分辨率警告横幅 -->
+         <div id="msa-banner" class="msa-banner">
+             <div class="msa-title" id="msa-banner-title"></div>
+             <ul id="msa-banner-list"></ul>
+             <div class="msa-meta" id="msa-banner-meta"></div>
+         </div>
+          <div id="stability-summary" class="stability-summary">
+              <p><strong>过程稳定性分析:</strong> <span id="stability-analysis"></span></p><div id="violations-list"></div><p style="margin-top: 1rem;"><strong>过程能力分析 (基于 MR̄/d₂):</strong> <span id="capability-analysis-mrbar"></span></p><p><strong>过程性能分析 (基于 s):</strong> <span id="performance-analysis"></span></p><p style="margin-top: 1rem;"><strong>控制图解释:</strong> <span id="interpretation"></span></p>
+          </div>
+          <div id="ai-assist-section" style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #eee;">
+            <h3>AI 辅助分析与建议</h3>
+            <div>
+                <label for="user-context"><strong>补充应用场景或具体问题 (可选):</strong></label>
+                <textarea id="user-context" rows="3" placeholder="例如：这些数据来自XX产线的温度监控，每小时记录一次，我想知道过程是否稳定..." style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid #ccc;"></textarea>
+            </div>
+            <button id="generate-report" style="margin-top: 10px; padding: 8px 15px; background-color: #2b6cb0; color: white; border: none; border-radius: 4px; cursor: pointer;">生成 AI 提示词报告</button>
+            <div id="report-output-container" style="margin-top: 15px; display: none;">
+                <label for="report-output"><strong>AI 提示词报告 (请复制以下内容到 AI 对话框):</strong></label>
+                <textarea id="report-output" rows="20" readonly style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid #ccc; background-color: #f9f9f9; white-space: pre-wrap;"></textarea>
+                <button id="copy-report" style="margin-top: 5px; padding: 6px 12px;">复制报告</button>
+            </div>
+        </div>
+
+        <details class="rules-card">
+            <summary>查看控制图判异规则 (8项)</summary>
+            <ul>
+                <li>
+                    <strong>规则 1: 1 点落在 A 区之外 (即 > CL + 3$\sigma$ 或 < CL - 3$\sigma$)</strong>
+                    <p class="rules-card-meaning"><em>意义：</em>可能表示存在单个极端异常事件，如设备故障、测量错误、原材料突变等。</p>
+                </li>
+                <li>
+                    <strong>规则 2: 连续 9 点落在中心线 (CL) 同一侧</strong>
+                    <p class="rules-card-meaning"><em>意义：</em>强烈暗示过程均值已发生偏移，可能由操作员更换、设备设定微调、环境温湿度变化等引起。</p>
+                </li>
+                <li>
+                    <strong>规则 3: 连续 6 点递增或递减</strong>
+                    <p class="rules-card-meaning"><em>意义：</em>表明过程存在持续性的漂移或趋势，常见于工具磨损、设备老化、人员技能逐渐变化等。</p>
+                </li>
+                <li>
+                    <strong>规则 4: 连续 14 点相邻点上下交替波动 ↑↓↑↓↑↓↑</strong>
+                    <p class="rules-card-meaning"><em>意义：</em>通常指示过程中存在系统性的交替影响因素，或数据分层不足，如不同设备/操作员交替作业。</p>
+                </li>
+                 <li>
+                     <strong>规则 5: 连续 3 点中有 2 点落在中心线同一侧的 A 区或之外 (即 > CL+2$\sigma$ 或 < CL-2$\sigma$)</strong>
+                     <p class="rules-card-meaning"><em>意义：</em>过程出现较大偏移的早期预警信号，比规则 1 更灵敏地捕捉到显著变化, 异常原因常见于设备参数设置错误、原材料特性突变、测量系统偏差。</p>
+                 </li>
+                 <li>
+                     <strong>规则 6: 连续 5 点中有 4 点落在中心线同一侧的 B 区或之外 (即 > CL+1$\sigma$ 或 < CL-1$\sigma$)</strong>
+                     <p class="rules-card-meaning"><em>意义：</em>过程出现轻微但持续偏移的信号，可能由环境小幅波动、设备轻微异常引起。</p>
+                 </li>
+                 <li>
+                     <strong>规则 7: 连续 15 点落在中心线 C 区之内 (即 CL±1$\sigma$ 之间)</strong>
+                     <p class="rules-card-meaning"><em>意义：</em>表明过程变异可能减小，但也可能提示数据分层不当（如仅选取特定批次）、测量系统精度不足或数据伪造。</p>
+                 </li>
+                 <li>
+                     <strong>规则 8: 连续 8 点落在中心线两侧，但无一在 C 区内 (即 CL±1$\sigma$ 内)</strong>
+                     <p class="rules-card-meaning"><em>意义：</em>暗示过程中可能存在两种或多种不同的分布混合，如使用了特性不同的两批原材料、两台设备，测量系统未校准。</p>
+                 </li>
+            </ul>
+        </details>
+
+        <div id="export-section" style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #eee;">
+            <h3>报告制作</h3>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button id="export-pdf" style="padding: 10px 20px; background-color: #dc2626; color: white; border: none; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                    <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
+                        <path d="M4.603 14.087a.81.81 0 0 1-.438-.42c-.195-.388-.13-.776.08-1.102.198-.307.526-.568.897-.787a7.68 7.68 0 0 1 1.482-.645 19.697 19.697 0 0 0 1.062-2.227 7.269 7.269 0 0 1-.43-1.295c-.086-.4-.119-.796-.046-1.136.075-.354.274-.672.658-.823.192-.077.4-.12.602-.077a.7.7 0 0 1 .477.365c.088.164.12.356.127.538.007.188-.012.396-.047.614-.084.51-.27 1.134-.52 1.794a10.954 10.954 0 0 0 .98 1.686 5.753 5.753 0 0 1 1.334.05c.364.066.734.195.96.465.207.246.354.58.354.943a.81.81 0 0 1-.219.524.81.81 0 0 1-.313.252c-.1.068-.204.1-.302.118-.224.037-.516.037-.736-.049a.796.796 0 0 1-.256-.247.71.71 0 0 1-.011-.403.614.614 0 0 1 .199-.416.613.613 0 0 1 .345-.2.6.6 0 0 1 .396.065c.066.028.114.076.142.143a.499.499 0 0 1 .034.224.498.498 0 0 1-.023.193c-.03.096-.07.18-.126.249a.756.756 0 0 1-.217.204c-.12.07-.25.113-.38.123a.977.977 0 0 1-.262.016.996.996 0 0 1-.31-.052.635.635 0 0 1-.23-.177.626.626 0 0 1-.1-.267c-.006-.052-.003-.102.005-.15.008-.048.022-.09.04-.128a.526.526 0 0 1 .07-.137.59.59 0 0 1 .1-.095c.036-.03.08-.05.128-.06.048-.01.096-.013.144-.01.048 0 .09.003.127.01.038.006.07.02.096.04.027.02.047.043.06.07a.299.299 0 0 1 .029.095c.004.03.006.06.005.088a.127.127 0 0 1-.01.052.241.241 0 0 1-.029.045.37.37 0 0 1-.047.04.458.458 0 0 1-.06.03c-.035.013-.078.02-.124.022a.638.638 0 0 1-.22.002.742.742 0 0 1-.203-.036.557.557 0 0 1-.147-.073.54.54 0 0 1-.103-.103c-.03-.04-.05-.085-.061-.135a.65.65 0 0 1-.001-.24.652.652 0 0 1 .083-.33c.051-.09.11-.168.177-.234a.91.91 0 0 1 .247-.192.984.984 0 0 1 .31-.133.96.96 0 0 1 .336-.052c.132.004.255.035.369.09.122.06.222.138.299.234.082.102.129.22.141.353.012.127.004.256-.019.384a3.04 3.04 0 0 1-.137.743 2.375 2.375 0 0 1-.226.58c-.124.26-.26.504-.405.728a8.487 8.487 0 0 1-.56 1.086c-.33.58-.578 1.057-.728 1.402-.137.328-.203.576-.203.728.004.11.042.21.12.288.077.077.164.12.255.12.087 0 .17-.03.243-.087a.553.553 0 0 0 .21-.23.73.73 0 0 0 .02-.318.553.553 0 0 0-.06-.243c-.035-.076-.082-.14-.14-.188a.416.416 0 0 0-.152-.077.51.51 0 0 0-.183-.003.52.52 0 0 0-.177.036c-.068.024-.128.06-.177.104a.43.43 0 0 0-.114.142.404.404 0 0 0-.026.16.41.41 0 0 0 .03.168.4.4 0 0 0 .084.133.39.39 0 0 0 .123.091c.045.028.097.043.153.043s.108-.015.153-.043a.39.39 0 0 0 .123-.091.4.4 0 0 0 .084-.133.41.41 0 0 0 .03-.168.404.404 0 0 0-.026-.16.43.43 0 0 0-.114-.142c-.049-.044-.11-.08-.177-.104a.52.52 0 0 0-.177-.036.51.51 0 0 0-.183-.003.416.416 0 0 0-.152-.077c-.058-.048-.105-.112-.14-.188a.553.553 0 0 0-.06-.243.73.73 0 0 0 .02-.318.553.553 0 0 0 .21-.23c.073-.057.156-.087.243-.087.091 0 .178.043.255.12.078.078.116.178.12.288.004.152-.065.4-.203.728-.15.345-.398.822-.728 1.402a8.487 8.487 0 0 1-.56 1.086 2.375 2.375 0 0 1-.226.58 3.04 3.04 0 0 1-.137.743c-.023.128-.031.256-.019.384.012.133.059.251.141.353.077.096.177.174.299.234.114.055.237.086.369.09z"/>
+                    </svg>
+                    制作PDF报告
+                </button>
+                <button id="export-excel" style="padding: 10px 20px; background-color: #059669; color: white; border: none; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M5.884 6.68a.5.5 0 1 0-.768.64L7.349 10l-2.233 2.68a.5.5 0 0 0 .768.64L8 10.781l2.116 2.54a.5.5 0 0 0 .768-.641L8.651 10l2.233-2.68a.5.5 0 0 0-.768-.64L8 9.219l-2.116-2.54z"/>
+                        <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
+                    </svg>
+                    获取Excel数据
+                </button>
+            </div>
+            <div id="export-status" style="margin-top: 10px; display: none; padding: 10px; border-radius: 4px;"></div>
+        </div>
+      </div>
+
+    <script>
+        // --- 全局变量 (保持不变) ---
+        let rawData = []; let USL = null; let LSL = null; let iValues = [];
+        let mrValues = []; let iCL, iUCL, iLCL, mrCL, mrUCL, mrLCL;
+        let sigmaMRbar; let iBar, mrBar;
+
+        // --- 主计算逻辑 (保持不变, 但添加DOM更新) ---
+        function calculateAndDisplay() {
+             try {
+                 // ... (数据加载和验证) ...
+                 if (!Array.isArray(rawData) || rawData.length < 2) throw new Error("数据不足或格式错误。");
+                 iValues = rawData.filter(point => typeof point === 'number' && isFinite(point));
+                 if (iValues.length < 2) throw new Error("有效数值数据点不足 (少于2个)。");
+                 const actualK = iValues.length;
+                 mrValues = movingRanges(iValues).filter(mr => typeof mr === 'number' && isFinite(mr));
+                 iBar = mean(iValues);
+                 mrBar = mean(mrValues);
+                 if (isNaN(iBar) || isNaN(mrBar)) throw new Error("无法计算平均值。");
+                 if (mrBar === 0 && actualK > 1) console.warn("移动极差平均值为 0，控制限可能无效。");
+
+                 const { d2, D3, D4, E2 } = IMR_CONSTANTS;
+                 sigmaMRbar = (d2 === 0 || mrBar === 0) ? 0 : mrBar / d2;
+                 const overallStdDevS = stdDev(iValues, true); // 整体样本标准差
+
+                 // --- 控制限计算 ---
+                 iCL = iBar;
+                 iUCL = iBar + 3 * sigmaMRbar; // E2 * mrBar 也可以， E2 = 3/d2
+                 iLCL = iBar - 3 * sigmaMRbar;
+                 const iUCL2Sigma = iBar + 2 * sigmaMRbar;
+                 const iLCL2Sigma = iBar - 2 * sigmaMRbar;
+                 const iUCL1Sigma = iBar + 1 * sigmaMRbar;
+                 const iLCL1Sigma = iBar - 1 * sigmaMRbar;
+                 mrCL = mrBar;
+                 mrUCL = D4 * mrBar;
+                 mrLCL = D3 * mrBar;
+
+                 // --- 过程能力/性能计算 ---
+                 const sigmaHat_MRbar = sigmaMRbar;
+                 const Cp_MRbar = (sigmaHat_MRbar === 0 || !isFinite(sigmaHat_MRbar) || USL === null || LSL === null) ? NaN : (USL - LSL) / (6 * sigmaHat_MRbar);
+                 const CpU_MRbar = (sigmaHat_MRbar === 0 || !isFinite(sigmaHat_MRbar) || USL === null) ? NaN : (USL - iBar) / (3 * sigmaHat_MRbar);
+                 const CpL_MRbar = (sigmaHat_MRbar === 0 || !isFinite(sigmaHat_MRbar) || LSL === null) ? NaN : (iBar - LSL) / (3 * sigmaHat_MRbar);
+                 const Cpk_MRbar = Math.min(CpU_MRbar, CpL_MRbar);
+
+                 const Pp = (overallStdDevS === 0 || !isFinite(overallStdDevS) || USL === null || LSL === null) ? NaN : (USL - LSL) / (6 * overallStdDevS);
+                 const PpU = (overallStdDevS === 0 || !isFinite(overallStdDevS) || USL === null) ? NaN : (USL - iBar) / (3 * overallStdDevS);
+                 const PpL = (overallStdDevS === 0 || !isFinite(overallStdDevS) || LSL === null) ? NaN : (iBar - LSL) / (3 * overallStdDevS);
+                 const Ppk = Math.min(PpU, PpL);
+
+                 // --- 更新HTML显示 - **修复缺失部分** ---
+                 document.getElementById('pointCountK').textContent = actualK;
+                 document.getElementById('iBar').textContent = formatNum(iBar);
+                 document.getElementById('mrBar').textContent = formatNum(mrBar);
+                 document.getElementById('usl').textContent = USL === null ? '未指定' : formatNum(USL);
+                 document.getElementById('lsl').textContent = LSL === null ? '未指定' : formatNum(LSL);
+                 document.getElementById('sigmaMRbar').textContent = formatNum(sigmaMRbar);
+                 document.getElementById('sampleStdDevS').textContent = formatNum(overallStdDevS);
+                 // Constants display
+                 document.getElementById('constE2').textContent = E2.toFixed(3);
+                 document.getElementById('constD3').textContent = D3.toFixed(3);
+                 document.getElementById('constD4').textContent = D4.toFixed(3);
+                 document.getElementById('constd2').textContent = d2.toFixed(3);
+                 // I-Chart Limits
+                 document.getElementById('iCL').textContent = formatNum(iCL);
+                 document.getElementById('iUCL').textContent = formatNum(iUCL);
+                 document.getElementById('iLCL').textContent = formatNum(iLCL);
+                 document.getElementById('iUCL2Sigma').textContent = formatNum(iUCL2Sigma);
+                 document.getElementById('iLCL2Sigma').textContent = formatNum(iLCL2Sigma);
+                 document.getElementById('iUCL1Sigma').textContent = formatNum(iUCL1Sigma);
+                 document.getElementById('iLCL1Sigma').textContent = formatNum(iLCL1Sigma);
+                 document.getElementById('iUSL').textContent = USL === null ? 'N/A' : formatNum(USL);
+                 document.getElementById('iLSL').textContent = LSL === null ? 'N/A' : formatNum(LSL);
+                 // MR-Chart Limits
+                 document.getElementById('mrCL').textContent = formatNum(mrCL);
+                 document.getElementById('mrUCL').textContent = formatNum(mrUCL);
+                 document.getElementById('mrLCL').textContent = formatNum(mrLCL);
+                 // Capability/Performance Table
+                 document.getElementById('cp-mrbar-val').textContent = formatIndex(Cp_MRbar);
+                 document.getElementById('cp-mrbar-eval').textContent = getEvaluation(Cp_MRbar);
+                 document.getElementById('cpk-mrbar-val').textContent = formatIndex(Cpk_MRbar);
+                 document.getElementById('cpk-mrbar-eval').textContent = getEvaluation(Cpk_MRbar);
+                 document.getElementById('pp-val').textContent = formatIndex(Pp);
+                 document.getElementById('pp-eval').textContent = getEvaluation(Pp);
+                 document.getElementById('ppk-val').textContent = formatIndex(Ppk);
+                 document.getElementById('ppk-eval').textContent = getEvaluation(Ppk);
+
+
+                 // --- 正态性检验 (升级版: SW检验 + Q-Q图) ---
+                 const numBins = sturgesRuleBins(iValues);
+                 const histData = histogramData(iValues, numBins);
+                 const curveData = generateNormalCurveData(iValues, iBar, sigmaMRbar);
+                 const skew = skewness(iValues);
+                 const kurt = kurtosis(iValues);
+                 const swResult = shapiroWilkTest(iValues);
+                 const qqData = generateQQData(iValues);
+
+                 document.getElementById('skewness').textContent = formatIndex(skew, 3);
+                 document.getElementById('kurtosis').textContent = formatIndex(kurt, 3);
+                 document.getElementById('sw-w-stat').textContent =
+                     isFinite(swResult.W) ? swResult.W.toFixed(4) : 'N/A';
+                 const swPEl = document.getElementById('sw-p-value');
+                 if (isFinite(swResult.pValue)) {
+                     const pDisplay = swResult.pValue < 0.001 ? '<0.001' : swResult.pValue.toFixed(4);
+                     swPEl.textContent = pDisplay;
+                     swPEl.style.color = swResult.isNormal === false ? '#e53e3e' :
+                                         swResult.isNormal === null  ? '#d97706' : '#38a169';
+                 } else {
+                     swPEl.textContent = 'N/A';
+                 }
+
+                 // 综合结论：优先使用 SW p 值，小样本辅助偏度/峰度
+                 let normalityConclusion = '';
+                 if (iValues.length < 3) {
+                     normalityConclusion = "<span style='color:grey'>样本量不足 (n&lt;3)，无法检验</span>";
+                 } else if (isFinite(swResult.pValue)) {
+                     if (swResult.isNormal === true) {
+                         normalityConclusion = `<span style='color:#38a169'>&#10003; 无法拒绝正态假设</span>— SW 检验 p=${swResult.pValue < 0.001 ? '&lt;0.001' : swResult.pValue.toFixed(4)} ≥ 0.05，数据分布与正态无显著差异。Cp/Cpk 计算有效。`;
+                     } else if (swResult.isNormal === null) {
+                         normalityConclusion = `<span style='color:#d97706'>&#9888; 临界状态</span>— SW 检验 p=${swResult.pValue.toFixed(4)}（0.05≤p&lt;0.10），数据轻微偏离正态，建议查看 Q-Q 图，小心解读能力指数。`;
+                     } else {
+                         normalityConclusion = `<span style='color:#e53e3e'>&#10007; 拒绝正态假设</span>— SW 检验 p=${swResult.pValue < 0.001 ? '&lt;0.001' : swResult.pValue.toFixed(4)} &lt; 0.05，数据显著偏离正态分布。Cp/Cpk 结果可能高估过程能力，建议使用非参数方法或数据变换。`;
+                     }
+                 } else {
+                     // 回退到偏度/峰度
+                     if (Math.abs(skew) < 0.5 && Math.abs(kurt) < 0.5) {
+                         normalityConclusion = "<span style='color:#38a169'>接近正态分布</span>（偏度/峰度判断）";
+                     } else if (Math.abs(skew) < 1 && Math.abs(kurt) < 1) {
+                         normalityConclusion = "<span style='color:#d97706'>轻微偏离正态</span>（偏度/峰度判断）";
+                     } else {
+                         normalityConclusion = "<span style='color:#e53e3e'>显著偏离正态</span>（偏度/峰度判断）";
+                     }
+                 }
+                 document.getElementById('normality-conclusion').innerHTML = normalityConclusion;
+
+                 // Rule Checks & Conclusion Update ... (same)
+                 const ruleCheckResult = checkControlChartRules(iValues, iCL, sigmaMRbar); const violations = ruleCheckResult.violations; const ruleDescriptions = ruleCheckResult.descriptions; const iPointsViolatingRulesIndices = [...new Set(Object.values(violations).flat())].sort((a, b) => a - b); const iPointsOutOfControlCount = iPointsViolatingRulesIndices.length; const mrPointsOutOfControlIndices = mrValues.reduce((acc, val, index) => { if (val > mrUCL) acc.push(index); return acc; }, []); const mrPointsOutOfControlCount = mrPointsOutOfControlIndices.length; const isIStable = iPointsOutOfControlCount === 0; const isMRStable = mrPointsOutOfControlCount === 0; let stableMessage = ""; const violationsListDiv = document.getElementById('violations-list'); violationsListDiv.innerHTML = ''; if (isIStable && isMRStable) { stableMessage = "从 I-MR 控制图看，所有点都在控制限内，且未检测到明显的西格玛规则违例。过程初步判断 <span style='color:green'>统计稳定</span>。"; } else { /* ... build unstable message and violations list ... */ let instabilityCauses = []; if (mrPointsOutOfControlCount > 0) instabilityCauses.push(`${mrPointsOutOfControlCount}个 MR 点超出上控制限 (在 MR 图上标红)`); if (iPointsOutOfControlCount > 0) instabilityCauses.push(`I 图中有 ${iPointsOutOfControlCount} 个点违反了西格玛规则 (在 I 图上标红)`); stableMessage = `控制图显示过程 <span style='color:red'>可能不稳定</span>: ${instabilityCauses.join(', ')}. 需要进一步调查特殊原因。`; const violatedRuleNumbers = Object.keys(violations).map(Number).sort((a, b) => a - b); if (violatedRuleNumbers.length > 0) { const ul = document.createElement('ul'); ul.innerHTML = '<p><strong>I 图违反的规则:</strong></p>'; violatedRuleNumbers.forEach(ruleNum => { const indices = violations[ruleNum]; const displayIndices = indices.map(i => i + 1).join(', '); const li = document.createElement('li'); li.innerHTML = `<strong>规则 ${ruleNum}</strong> (${ruleDescriptions[ruleNum]}): 点 ${displayIndices}`; ul.appendChild(li); }); violationsListDiv.appendChild(ul); } } document.getElementById('stability-analysis').innerHTML = stableMessage;
+                 
+                 // 保存全局变量供导出功能使用
+                 window.currentViolations = violations;
+                 window.currentRuleDescriptions = ruleDescriptions;
+                 window.currentMrViolationsIndices = mrPointsOutOfControlIndices; document.getElementById('capability-analysis-mrbar').textContent = `基于 MR̄/d₂ (σ̂=${formatNum(sigmaHat_MRbar, 4)}): Cp=${formatIndex(Cp_MRbar)}, Cpk=${formatIndex(Cpk_MRbar)}. 评价: ${getEvaluation(Cpk_MRbar)}.`; document.getElementById('performance-analysis').textContent = `基于 s (${formatNum(overallStdDevS, 4)}): Pp=${formatIndex(Pp)}, Ppk=${formatIndex(Ppk)}. 评价: ${getEvaluation(Ppk)}.`; let interpretationText = `个体值 (I) 图监控过程中心的变化。移动极差 (MR) 图监控过程变异的稳定性。`; if (!isIStable || !isMRStable) { interpretationText += ` 控制图显示 ${!isIStable ? '过程均值可能不稳定 (I图失控或违反规则)' : ''}${(!isIStable && !isMRStable) ? ' 且 ' : ''}${!isMRStable ? '过程变异不稳定 (MR图失控)' : ''}。`; } else { interpretationText += ` 两张图均在控制限内且无规则违例，表明过程均值和变异目前是稳定的。`; } if (typeof Cpk_MRbar === 'number' && isFinite(Cpk_MRbar)) { interpretationText += ` 过程能力指数 Cpk (基于MR̄/d₂) 为 ${formatIndex(Cpk_MRbar)}，${getEvaluation(Cpk_MRbar)}。`; } else if (USL !== null || LSL !== null) { interpretationText += ` 过程能力指数 Cpk (基于MR̄/d₂) 无法计算 (需要USL和LSL)。`; } if (typeof Ppk === 'number' && isFinite(Ppk)) { interpretationText += ` 过程性能指数 Ppk (基于s) 为 ${formatIndex(Ppk)}，${getEvaluation(Ppk)}。`; if (isFinite(Cpk_MRbar) && isFinite(Ppk) && Math.abs(Cpk_MRbar - Ppk) > 0.2) { interpretationText += ` Cpk 和 Ppk 差异可能较大 (${formatIndex(Cpk_MRbar)} vs ${formatIndex(Ppk)})，提示可能存在过程偏移或未解释的变异源。`; } } else if (USL !== null || LSL !== null) { interpretationText += ` 过程性能指数 Ppk (基于s) 无法计算 (需要USL和LSL)。`; } interpretationText += ` (注意: I-MR图对数据正态性有要求，非正态数据可能导致误判。)`; document.getElementById('interpretation').textContent = interpretationText;
+
+
+                 // --- ECharts 初始化 (不变) ---
+                 const indices = Array.from({ length: actualK }, (_, i) => i + 1);
+                 const paddedMrValues = [NaN, ...mrValues]; // 注意: mrValues 本身长度是 k-1，填充后为 k
+
+                 initializeControlCharts(
+                    indices, iValues, paddedMrValues, // 使用 paddedMrValues
+                    iCL, iUCL, iLCL, iUCL2Sigma, iLCL2Sigma, iUCL1Sigma, iLCL1Sigma,
+                    mrCL, mrUCL, mrLCL,
+                    USL, LSL, violations, mrPointsOutOfControlIndices // 传入MR超限点
+                 );
+                 initializeNormalityChart(histData, curveData, iBar, sigmaMRbar, USL, LSL);
+                 initializeQQChart(qqData, iBar, stdDev(iValues, true));
+
+                 // --- MSA 分辨率检查 & 横幅渲染 ---
+                 const msaResult = checkMeasurementResolution(iValues, sigmaHat_MRbar);
+                 window.currentMsaResult_imr = msaResult;
+                 renderMsaBanner('msa-banner', msaResult);
+
+             } catch (error) {
+                console.error("计算或显示过程中发生错误:", error);
+                displayError("错误: " + error.message);
+             }
+        }
+
+        // --- Control Chart Initialization Function (Annotations Updated) ---
+        function initializeControlCharts(
+            indices, iData, mrData, // mrData is padded [NaN, mr1, mr2, ...]
+            iCL, iUCL, iLCL, iUCL2Sigma, iLCL2Sigma, iUCL1Sigma, iLCL1Sigma,
+            mrCL, mrUCL, mrLCL,
+            specUSL, specLSL, violations, mrIndicesOutOfUCL // 新增 MR 超限点索引
+        ) {
+             const iChartElement = document.getElementById('i-chart-container');
+             const mrChartElement = document.getElementById('mr-chart-container');
+             if (!iChartElement || !mrChartElement) { console.error("Control chart containers not found!"); return; }
+             echarts.dispose(iChartElement); echarts.dispose(mrChartElement);
+             const iChart = echarts.init(iChartElement); const mrChart = echarts.init(mrChartElement);
+
+             // --- Tooltip (Improved Labels and MR Handling) ---
+             const commonTooltip = {
+                trigger: 'axis', axisPointer: { type: 'cross' },
+                formatter: function (params) {
+                    if (!params || params.length === 0) return '';
+                    let index = params[0].dataIndex; // 0-based index
+                    if (index === undefined || index < 0) return '';
+                    let tooltip = `序号: ${index + 1}<br/>`; // Display 1-based index
+                    if (iData[index] !== undefined && iData[index] !== null && isFinite(iData[index])) {
+                        tooltip += `I值: ${formatNum(iData[index])}<br/>`;
+                    }
+                     // MR value corresponds to the *end* of the range, so its index in paddedMrValues is index+1
+                     const mrIndexInPadded = index + 1;
+                    if (mrIndexInPadded < mrData.length && mrData[mrIndexInPadded] !== undefined && mrData[mrIndexInPadded] !== null && isFinite(mrData[mrIndexInPadded])) {
+                         tooltip += `MR值: ${formatNum(mrData[mrIndexInPadded])}<br/>`;
+                    }
+                     // Check I-chart violations
+                     for (const ruleNum in violations) {
+                         if (violations[ruleNum].includes(index)) {
+                              tooltip += `<span style="color:red;">I图违规: 规则 ${ruleNum}</span><br/>`;
+                         }
+                     }
+                     // Check MR-chart UCL violation (mrIndicesOutOfUCL contains 0-based indices *relative to original mrValues*)
+                     if (mrIndicesOutOfUCL.includes(index)) { // Check if the *previous* point caused a violation
+                          tooltip += `<span style="color:red;">MR图: 超出UCL</span><br/>`;
+                     }
+                    return tooltip;
+                }
+             };
+
+
+             // --- MarkLine and MarkPoint Styles (same as before) ---
+             const markLineStyle = { symbol: 'none', label: { position: 'end', formatter: '{b}', fontSize: 10 }, precision: 6, lineStyle: { width: 1.5 } }; // Show only name
+             const markPointStyle = { symbol: 'circle', symbolSize: 10, itemStyle: { color: 'red' }, label: { show: false } };
+
+            // --- MarkPoint Data Generation Function (Now uses 0-based index) ---
+            function getViolationMarkPoints(data, limitIndices, outOfControlLimits) {
+                const markPoints = [];
+                data.forEach((val, idx) => { // idx is 0-based here
+                    if (typeof val !== 'number' || !isFinite(val)) return;
+                    let isViolation = false;
+                    if (limitIndices && limitIndices.includes(idx)) {
+                        isViolation = true;
+                    } else if (outOfControlLimits) {
+                         // For MR chart, check against mrUCL only, LCL is usually 0 or negative
+                         if (outOfControlLimits.lcl === -Infinity && outOfControlLimits.ucl !== undefined) {
+                             isViolation = val > outOfControlLimits.ucl;
+                         } else {
+                             isViolation = (outOfControlLimits.ucl !== undefined && val > outOfControlLimits.ucl) ||
+                                            (outOfControlLimits.lcl !== undefined && val < outOfControlLimits.lcl);
+                         }
+                    }
+                    if (isViolation) {
+                        markPoints.push({
+                            name: `点 ${idx + 1}`, // Display 1-based index
+                            coord: [idx, val],      // Use 0-based index for ECharts coord system
+                            value: val,
+                            itemStyle: { color: 'red' }
+                        });
+                    }
+                });
+                return markPoints;
+            }
+
+
+             // --- I Chart MarkPoint Data (uses 0-based indices) ---
+             const allViolatingIndices_I = [...new Set(Object.values(violations).flat())].sort((a, b) => a - b);
+             const iMarkPointData = getViolationMarkPoints(iData, allViolatingIndices_I, {ucl: iUCL, lcl: iLCL});
+
+             // --- I Chart Y-axis Scaling (same as before) ---
+             const validIData = iData.filter(d => typeof d === 'number' && isFinite(d));
+             let iMinData = Math.min(...validIData);
+             let iMaxData = Math.max(...validIData);
+             // Adjust core range to include +/- 2 sigma limits if they are finite
+             let coreMin = Math.min(iMinData, isFinite(iLCL2Sigma) ? iLCL2Sigma : Infinity, isFinite(iLCL)? iLCL : Infinity);
+             let coreMax = Math.max(iMaxData, isFinite(iUCL2Sigma) ? iUCL2Sigma : -Infinity, isFinite(iUCL)? iUCL : -Infinity);
+             // Ensure CL is included
+             if (isFinite(iCL)) { coreMin = Math.min(coreMin, iCL); coreMax = Math.max(coreMax, iCL); }
+             // Handle cases with no variation or single point
+             if (!isFinite(coreMin) || !isFinite(coreMax) || coreMax === coreMin) {
+                 const refVal = isFinite(coreMin) ? coreMin : (isFinite(iMinData)? iMinData : 0);
+                 coreMin = refVal - Math.max(Math.abs(refVal * 0.05), 0.005);
+                 coreMax = refVal + Math.max(Math.abs(refVal * 0.05), 0.005);
+             }
+             let coreRange = coreMax - coreMin;
+             const iBuffer = Math.max(coreRange * 0.15, 0.005); // Ensure a minimum buffer
+             let iMinY = coreMin - iBuffer;
+             let iMaxY = coreMax + iBuffer;
+             const proximityFactor = 0.5; // How close specs need to be to force inclusion
+             if (typeof specUSL === 'number' && isFinite(specUSL) && specUSL > iMaxY && specUSL < (coreMax + coreRange * proximityFactor)) { iMaxY = specUSL + iBuffer * 0.5; }
+             if (typeof specLSL === 'number' && isFinite(specLSL) && specLSL < iMinY && specLSL > (coreMin - coreRange * proximityFactor)) { iMinY = specLSL - iBuffer * 0.5; }
+
+
+             // --- I Chart Option (MarkLine names updated) ---
+            const iOption = {
+                tooltip: commonTooltip,
+                 grid: { left: '12%', right: '10%', bottom: '15%', top: '10%', containLabel: false },
+                 xAxis: { type: 'category', data: indices, name: '观测点序号', nameLocation: 'middle', nameGap: 35 },
+                 yAxis: { type: 'value', name: '个体值 (I)', nameLocation: 'middle', nameGap: 70, min: formatNum(iMinY, 5), max: formatNum(iMaxY, 5), axisLabel: { formatter: (value) => value.toFixed(4) } },
+                 series: [{
+                     name: 'I', type: 'line', data: iData, symbolSize: 7, connectNulls: false,
+                     lineStyle: { color: '#2b6cb0', width: 2 }, itemStyle: { color: '#2b6cb0' },
+                     markLine: {
+                         silent: true, symbol: 'none', precision: 6,
+                         label: { position: 'end', formatter: '{b}', fontSize: 10 }, // Only show name
+                         lineStyle: { width: 1.5 },
+                         data: [
+                             { name: 'CL', yAxis: iCL, lineStyle: { color: 'blue', type: 'solid', width:1 } },
+                             { name: 'UCL', yAxis: iUCL, lineStyle: { color: 'red', type: 'solid' } },
+                             { name: 'LCL', yAxis: iLCL, lineStyle: { color: 'red', type: 'solid' } },
+                             { name: '+2σ', yAxis: iUCL2Sigma, lineStyle: { color: '#fdba74', type: 'dashed' } },
+                             { name: '-2σ', yAxis: iLCL2Sigma, lineStyle: { color: '#fdba74', type: 'dashed' } },
+                             { name: '+1σ', yAxis: iUCL1Sigma, lineStyle: { color: '#a3e635', type: 'dashed' } },
+                             { name: '-1σ', yAxis: iLCL1Sigma, lineStyle: { color: '#a3e635', type: 'dashed' } },
+                             ...(typeof specUSL === 'number' && isFinite(specUSL)? [{ name: 'USL', yAxis: specUSL, lineStyle: { color: 'green', type: 'dashed' } }] : []),
+                             ...(typeof specLSL === 'number' && isFinite(specLSL)? [{ name: 'LSL', yAxis: specLSL, lineStyle: { color: 'green', type: 'dashed' } }] : [])
+                         ]
+                     },
+                     markPoint: { ...markPointStyle, data: iMarkPointData } // Uses 0-based index for coord
+                 }],
+                 dataZoom: [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', height: 20, bottom: 10 }]
+             };
+
+             // --- MR Chart Y-axis Scaling (same as before, ensuring min is 0) ---
+             const validMrData = mrData.filter(d => typeof d === 'number' && isFinite(d)); // Filter out the leading NaN
+             const mrDataMin = validMrData.length > 0 ? Math.min(...validMrData) : 0; // Min value, default to 0
+             const mrDataMax = validMrData.length > 0 ? Math.max(...validMrData) : 0; // Max value, default to 0
+             const coreMrMax = Math.max(mrDataMax, isFinite(mrUCL) ? mrUCL : -Infinity);
+             const mrRange = coreMrMax - 0; // Range from 0
+             const mrBuffer = Math.max(mrRange * 0.15, Math.abs(mrCL) * 0.1, 0.001); // Ensure some buffer even if range is small
+             const mrMinY = 0; // MR chart always starts at 0
+             let mrMaxY = coreMrMax + mrBuffer;
+             if (!isFinite(mrMaxY) || mrMaxY === 0) mrMaxY = (isFinite(mrDataMax)? mrDataMax : 0.1) + mrBuffer; // Handle no data or UCL infinity
+
+
+             // --- Mark points for MR chart (uses 0-based index for coord) ---
+             // Note: mrIndicesOutOfUCL contains indices relative to the original mrValues (length k-1)
+             // We need to adjust this for the padded mrData (length k) used for plotting.
+             // A point at mrIndicesOutOfUCL[j] corresponds to index mrIndicesOutOfUCL[j] + 1 in paddedMrValues.
+             const mrMarkPointData = mrIndicesOutOfUCL.map(originalMrIndex => {
+                 const paddedIndex = originalMrIndex + 1; // Index in the padded array
+                 const val = mrData[paddedIndex]; // Value from the padded array
+                 return {
+                     name: `点 ${paddedIndex}`, // Display 1-based index
+                     coord: [paddedIndex - 1, val], // Use 0-based index for x-axis, map to correct point
+                     value: val,
+                     itemStyle: { color: 'red' }
+                 };
+             });
+
+
+             // --- MR Chart Option (MarkLine names updated) ---
+             const mrOption = {
+                tooltip: commonTooltip,
+                 grid: { left: '12%', right: '10%', bottom: '15%', top: '10%', containLabel: false },
+                 xAxis: { type: 'category', data: indices, name: '观测点序号', nameLocation: 'middle', nameGap: 35 },
+                 yAxis: { type: 'value', name: '移动极差 (MR)', nameLocation: 'middle', nameGap: 55, min: formatNum(mrMinY, 5), max: formatNum(mrMaxY, 5), axisLabel: { formatter: (value) => value.toFixed(4) } },
+                 series: [{
+                     name: 'MR', type: 'line', data: mrData.slice(1), // Plot actual MR values, starting from index 1
+                     symbolSize: 7, connectNulls: false,
+                     lineStyle: { color: '#38a169', width: 2 }, itemStyle: { color: '#38a169' },
+                     markLine: {
+                         silent: true, symbol: 'none', precision: 6,
+                         label: { position: 'end', formatter: '{b}', fontSize: 10 }, // Only show name
+                         lineStyle: { width: 1.5 },
+                         data: [
+                             { name: 'CL', yAxis: mrCL, lineStyle: { color: 'blue', type: 'solid', width: 1 } },
+                             { name: 'UCL', yAxis: mrUCL, lineStyle: { color: 'red', type: 'solid' } },
+                             ...(mrLCL > 0 ? [{ name: 'LCL', yAxis: mrLCL, lineStyle: { color: 'red', type: 'solid' } }] : []) // LCL often 0 for MR
+                         ]
+                     },
+                     markPoint: { ...markPointStyle, data: mrMarkPointData } // Uses 0-based index for coord
+                 }],
+                 dataZoom: [{ type: 'inside', start: 0, end: 100 }, { type: 'slider', height: 20, bottom: 10 }]
+             };
+
+            iChart.setOption(iOption, true);
+            mrChart.setOption(mrOption, true);
+            echarts.connect([iChart, mrChart]); // Connect charts
+
+            window.currentCharts = window.currentCharts || {};
+            window.currentCharts.i = iChart;
+            window.currentCharts.mr = mrChart;
+        }
+
+        // --- Normality Chart Initialization (Legend colors fixed, Annotations updated) ---
+        function initializeNormalityChart(histData, curveData, dataMean, dataStdDev, specUSL, specLSL) {
+            const chartElement = document.getElementById('normality-chart-container');
+            if (!chartElement) { console.error("Normality chart container not found!"); return; }
+            echarts.dispose(chartElement);
+            const normalityChart = echarts.init(chartElement);
+
+            // --- X-axis range calculation (same as before) ---
+            const allHistBounds = histData.flatMap(item => [item[0], item[1]]);
+            const histMin = Math.min(...allHistBounds);
+            const histMax = Math.max(...allHistBounds);
+            const dataMin = Math.min(histMin, dataMean - 3.5*dataStdDev);
+            const dataMax = Math.max(histMax, dataMean + 3.5*dataStdDev);
+            const range = dataMax - dataMin;
+            const buffer = Math.max(range * 0.05, Math.abs(dataMean * 0.02), 0.001);
+            const xMin = dataMin - buffer;
+            const xMax = dataMax + buffer;
+
+
+            const option = {
+                tooltip: { /* ... */ trigger: 'axis', axisPointer: { type: 'cross' }, formatter: function (params) { let tooltip = ''; params.forEach(p => { if (p.seriesName === '直方图') { tooltip += `区间 [${formatNum(p.value[0])} - ${formatNum(p.value[1])}):<br/>频数: ${p.value[2]}<br/>`; } else if (p.seriesName === '正态曲线') { tooltip += `密度(x=${formatNum(p.value[0])}): ${formatNum(p.value[1])}<br/>`; } }); return tooltip; } },
+                grid: { left: '10%', right: '10%', bottom: '15%', top: '15%' },
+                legend: { data: ['直方图', '正态曲线'], top: 10 }, // Legend names
+                xAxis: { type: 'value', name: '数值', nameLocation: 'middle', nameGap: 30, min: formatNum(xMin, 5), max: formatNum(xMax, 5), splitLine: { show: false } },
+                yAxis: [ { type: 'value', name: '频数', position: 'left', splitLine: { show: true }, axisLabel: { formatter: '{value}' } }, { type: 'value', name: '密度', position: 'right', splitLine: { show: false }, axisLabel: { formatter: (val) => formatNum(val, 4) } } ],
+                series: [
+                    {
+                        name: '直方图', type: 'bar', barWidth: '99.3%',
+                        // ** Removed hardcoded color, let ECharts assign from theme **
+                        data: histData.map(item => ({ value: item, itemStyle: { borderColor: '#FFF', borderWidth: 1 } })),
+                        encode: { x: [0, 1], y: 2, tooltip: [0, 1, 2] }, yAxisIndex: 0
+                    },
+                    {
+                        name: '正态曲线', type: 'line', smooth: true, showSymbol: false, data: curveData,
+                         // ** Removed hardcoded color **
+                         lineStyle: { width: 2 },
+                         yAxisIndex: 1
+                    }
+                ],
+                 markLine: {
+                     silent: true, symbol: 'none', lineStyle: { type: 'dashed', width: 1.5 },
+                     label: { position: 'end', formatter: '{b}', fontSize: 10 }, // Only show name
+                     data: [
+                         { name: '均值', xAxis: dataMean, lineStyle: { color: 'blue' } },
+                         ...(typeof specUSL === 'number' && isFinite(specUSL) ? [{ name: 'USL', xAxis: specUSL, lineStyle: { color: 'green' } }] : []),
+                         ...(typeof specLSL === 'number' && isFinite(specLSL) ? [{ name: 'LSL', xAxis: specLSL, lineStyle: { color: 'green' } }] : [])
+                     ]
+                 }
+            };
+
+            normalityChart.setOption(option);
+            window.currentCharts = window.currentCharts || {};
+            window.currentCharts.normality = normalityChart;
+        }
+
+        // --- Q-Q 图初始化 ---
+        function initializeQQChart(qqData, dataMean, dataStdDev) {
+            const chartElement = document.getElementById('qq-chart-container');
+            if (!chartElement) { console.error('Q-Q chart container not found!'); return; }
+            echarts.dispose(chartElement);
+            if (!qqData || qqData.qqPoints.length < 3) {
+                chartElement.innerHTML = '<p style="text-align:center;color:#999;padding-top:40px;">数据不足，无法绘制 Q-Q 图</p>';
+                return;
+            }
+            const qqChart = echarts.init(chartElement);
+            const { qqPoints, referenceLine, xRange, yRange } = qqData;
+
+            const scatterData = qqPoints.map(p => ({
+                value: [p.theoretical, p.sample],
+                name: p.label
+            }));
+
+            const option = {
+                tooltip: {
+                    trigger: 'item',
+                    formatter: (params) => {
+                        if (params.seriesName === '样本分位数') {
+                            return `${params.name}<br/>理论分位数: ${params.value[0].toFixed(4)}<br/>样本值: ${params.value[1].toFixed(6)}`;
+                        }
+                        return '';
+                    }
+                },
+                grid: { left: '13%', right: '8%', bottom: '13%', top: '10%' },
+                xAxis: {
+                    type: 'value',
+                    name: '标准正态分位数',
+                    nameLocation: 'middle',
+                    nameGap: 28,
+                    min: parseFloat(xRange[0].toFixed(3)),
+                    max: parseFloat(xRange[1].toFixed(3)),
+                    splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } }
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '样本分位数',
+                    nameLocation: 'middle',
+                    nameGap: 50,
+                    min: parseFloat(yRange[0].toFixed(6)),
+                    max: parseFloat(yRange[1].toFixed(6)),
+                    splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
+                    axisLabel: { formatter: (v) => v.toFixed(4) }
+                },
+                legend: { data: ['参考直线', '样本分位数'], top: 5, right: 10, textStyle: { fontSize: 11 } },
+                series: [
+                    {
+                        name: '参考直线',
+                        type: 'line',
+                        data: referenceLine.map(p => [p[0], p[1]]),
+                        showSymbol: false,
+                        lineStyle: { color: '#e67e22', width: 1.5, type: 'dashed' },
+                        z: 1
+                    },
+                    {
+                        name: '样本分位数',
+                        type: 'scatter',
+                        data: scatterData,
+                        symbolSize: 7,
+                        itemStyle: { color: '#2b6cb0', opacity: 0.85 },
+                        z: 2
+                    }
+                ]
+            };
+
+            qqChart.setOption(option);
+            window.currentCharts = window.currentCharts || {};
+            window.currentCharts.qqPlot = qqChart;
+        }
+        function generateIMRReportText(results, userContext) {
+            const na = '未设置';
+            let report = `# SPC 分析报告 (I-MR 图)\n\n`;
+            report += `## 报告生成时间\n${getCurrentTimestamp()}\n\n`; // 使用 utils 中的函数
+
+            report += `## 1. 基本统计信息\n`;
+            report += `- 数据点数量 (k): ${results.k || na}\n`;
+            report += `- 个体值均值 (Ī): ${formatNum(results.iBar)}\n`;
+            report += `- 移动极差均值 (MR̄): ${formatNum(results.mrBar)}\n`;
+            report += `- 过程标准差估计 (σ̂ = MR̄/d₂): ${formatNum(results.sigmaMRbar)}\n`;
+            report += `- 整体样本标准差 (s): ${formatNum(results.overallStdDevS)}\n\n`;
+
+            report += `## 2. 规格限 (用户输入)\n`;
+            report += `- 规格上限 (USL): ${results.USL === null ? na : formatNum(results.USL)}\n`;
+            report += `- 规格下限 (LSL): ${results.LSL === null ? na : formatNum(results.LSL)}\n\n`;
+
+            report += `## 3. 控制限\n`;
+            report += `### 3.1. 个体值 (I) 图\n`;
+            report += `- 上控制限 (UCL): ${formatNum(results.iUCL)}\n`;
+            report += `- 中心线 (CL): ${formatNum(results.iCL)}\n`;
+            report += `- 下控制限 (LCL): ${formatNum(results.iLCL)}\n`;
+            report += `- +2σ 区间: [${formatNum(results.iLCL2Sigma)}, ${formatNum(results.iUCL2Sigma)}]\n`;
+            report += `- +1σ 区间: [${formatNum(results.iLCL1Sigma)}, ${formatNum(results.iUCL1Sigma)}]\n`;
+            report += `### 3.2. 移动极差 (MR) 图\n`;
+            report += `- 上控制限 (UCL): ${formatNum(results.mrUCL)}\n`;
+            report += `- 中心线 (CL): ${formatNum(results.mrCL)}\n`;
+            report += `- 下控制限 (LCL): ${formatNum(results.mrLCL)}\n\n`;
+
+            report += `## 4. 正态性检验 (基于个体值)\n`;
+            report += `- 偏度 (Skewness): ${formatIndex(results.skewness, 3)}\n`;
+            report += `- 峰度 (Kurtosis): ${formatIndex(results.kurtosis, 3)}\n`;
+            report += `- 结论: ${results.normalityConclusionText.replace(/<span style='color:\w+'>|<\/span>/g, '')}\n\n`; // 移除HTML标签
+
+            report += `## 5. 过程稳定性分析 (基于I-MR图和8项判异规则)\n`;
+            report += `- 整体结论: ${results.stabilityMessage.replace(/<span style='color:\w+'>|<\/span>/g, '')}\n`;
+
+            report += `### 5.1. I 图西格玛规则违规详情:\n`;
+            if (Object.keys(results.violations).length > 0) {
+                const violatedRuleNumbers = Object.keys(results.violations).map(Number).sort((a, b) => a - b);
+                violatedRuleNumbers.forEach(ruleNum => {
+                    const indices = results.violations[ruleNum];
+                    const displayIndices = indices.map(i => i + 1).join(', ');
+                    const valuesForRule = indices.map(i => formatNum(results.iValues[i], 4)).join(', '); // 获取对应值
+                    report += `  - 规则 ${ruleNum} (${results.ruleDescriptions[ruleNum]}): 点 ${displayIndices} (对应数值 ${valuesForRule})\n`;
+                });
+            } else {
+                report += `  无违规点。\n`;
+            }
+
+            report += `### 5.2. MR 图超出控制限点 (通常仅检查UCL):\n`;
+            if (results.mrPointsOutOfControlIndices && results.mrPointsOutOfControlIndices.length > 0) {
+                const mrDisplayIndices = results.mrPointsOutOfControlIndices.map(i => i + 1).join(', '); // 0-based to 1-based
+                // mrValues 在 calculateAndDisplay 中是有效MR值数组，其索引与 mrPointsOutOfControlIndices 中的索引对应
+                const mrViolatingValues = results.mrPointsOutOfControlIndices.map(i => formatNum(results.mrValues[i], 4)).join(', ');
+                report += `  - 点 ${mrDisplayIndices} (对应MR值 ${mrViolatingValues})\n`;
+            } else {
+                report += `  无违规点。\n`;
+            }
+            report += `\n`;
+
+            report += `## 6. 过程能力/性能分析\n`;
+            if (results.USL === null || results.LSL === null) {
+                report += `未提供规格上限(USL)和规格下限(LSL)，无法计算过程能力及性能指数。\n`;
+            } else {
+                report += `### 6.1. 过程能力 (基于组内变异 σ̂ = MR̄/d₂)\n`;
+                report += `  - Cp: ${formatIndex(results.Cp_MRbar)}\n`;
+                report += `  - Cpk: ${formatIndex(results.Cpk_MRbar)} (评价: ${getEvaluation(results.Cpk_MRbar)})\n`;
+                report += `  - Cpu: ${formatIndex(results.CpU_MRbar)}\n`;
+                report += `  - Cpl: ${formatIndex(results.CpL_MRbar)}\n`;
+                report += `### 6.2. 过程性能 (基于整体变异 s)\n`;
+                report += `  - Pp: ${formatIndex(results.Pp)}\n`;
+                report += `  - Ppk: ${formatIndex(results.Ppk)} (评价: ${getEvaluation(results.Ppk)})\n`;
+                report += `  - Ppu: ${formatIndex(results.PpU_s)}\n`;
+                report += `  - Ppl: ${formatIndex(results.PpL_s)}\n`;
+                report += `### 6.3. 能力/性能解读:\n${results.interpretationTextShort || "请结合具体指标判断。"}\n`;
+            }
+            report += `\n`;
+
+            report += `## 7. MSA 分辨率检查 (AIAG MSA 第4版)\n`;
+            const msa = window.currentMsaResult_imr;
+            if (msa) {
+                const lvlMap = { WARN: '不通过 (严重不足)', CAUTION: '注意 (略粗)', PASS: '通过' };
+                report += `- 检查结论: **${lvlMap[msa.level] || msa.level}**\n`;
+                report += `- 分辨率: ${msa.resolution}\n`;
+                report += `- 分辨率/σ̂: ${msa.ratio.toFixed(3)} (AIAG建议 ≤ 0.1)\n`;
+                report += `- NDC (区分类别数): ≈${msa.ndc.toFixed(1)} (AIAG要求 ≥ 5)\n`;
+                report += `- 唯一值数量: ${msa.nDistinct} (AIAG要求 ≥ 5)\n`;
+                if (msa.messages.length > 0) {
+                    report += `- 问题明细:\n`;
+                    msa.messages.forEach(m => { report += `  - ${m}\n`; });
+                }
+                if (msa.level !== 'PASS') {
+                    report += `- 建议: 提升量具分辨率，确保分辨率 ≤ σ/10；如条件有限则需对SPC判断结论保持谨慎。\n`;
+                }
+            } else {
+                report += `- 未执行 MSA 分辨率检查\n`;
+            }
+            report += `\n`;
+
+            report += `## 8. 用户补充信息\n`;
+            report += `${userContext || '用户未提供额外上下文信息。'}\n`;
+
+            return report;
+        }
+
+        // --- Initialization and Event Listeners (不变) ---
+        document.addEventListener('DOMContentLoaded', (event) => {
+            // 添加页脚
+            addFooterToPage();
+            
+            // --- 添加拖动 Dify 按钮的代码 ---
+            const chatbotButton = document.getElementById('dify-chatbot-bubble-button');
+
+            // 等待按钮实际出现在页面上 (Dify脚本可能延迟加载)
+            const observer = new MutationObserver((mutationsList, observer) => {
+                const button = document.getElementById('dify-chatbot-bubble-button');
+                if (button) {
+                    makeDraggable(button);
+                    adjustWindowPositionOnClick(button);
+                    observer.disconnect(); // 找到按钮后停止观察
+                }
+            });
+
+            // 配置观察器选项: 观察body的子节点变化
+            const config = { childList: true, subtree: true };
+            // 开始观察目标节点
+            observer.observe(document.body, config);
+
+            // 如果按钮已经存在 (脚本加载很快的情况)
+            if (chatbotButton) {
+                makeDraggable(chatbotButton);
+                observer.disconnect(); // 如果已存在，也停止观察
+            }
+            const initialButton = document.getElementById('dify-chatbot-bubble-button');
+            if (initialButton) {
+                makeDraggable(initialButton);
+                adjustWindowPositionOnClick(initialButton);
+                observer.disconnect();
+            }
+
+            function makeDraggable(element) {
+                if (!element) return;
+
+                let isDragging = false;
+                let offsetX, offsetY;
+
+                element.addEventListener('mousedown', (e) => {
+                    // 确保只响应主按钮（通常是左键）
+                    if (e.button !== 0) return;
+
+                    isDragging = true;
+                    // 计算鼠标点击位置相对于按钮左上角的偏移
+                    offsetX = e.clientX - element.getBoundingClientRect().left;
+                    offsetY = e.clientY - element.getBoundingClientRect().top;
+                    element.style.cursor = 'grabbing'; // 改变光标样式
+                    e.preventDefault(); // 阻止默认的拖动行为（如图片拖动）
+                });
+
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+
+                    // 计算按钮新的 top 和 left 值
+                    // window.innerWidth/Height 获取视口尺寸
+                    // element.offsetWidth/Height 获取按钮尺寸
+                    let newX = e.clientX - offsetX;
+                    let newY = e.clientY - offsetY;
+
+                    // 边界检查，防止按钮拖出视口
+                    newX = Math.max(0, Math.min(newX, window.innerWidth - element.offsetWidth));
+                    newY = Math.max(0, Math.min(newY, window.innerHeight - element.offsetHeight));
+
+
+                    element.style.left = `${newX}px`;
+                    element.style.top = `${newY}px`;
+                    // 清除可能存在的 bottom 和 right 样式，因为 top/left 优先
+                    element.style.bottom = 'auto';
+                    element.style.right = 'auto';
+
+                });
+
+                document.addEventListener('mouseup', (e) => {
+                     // 确保只响应主按钮（通常是左键）的释放
+                    if (e.button !== 0) return;
+
+                    if (isDragging) {
+                        isDragging = false;
+                        element.style.cursor = 'grab'; // 恢复光标样式
+                    }
+                });
+
+                // 阻止按钮本身的点击事件在拖动结束后触发（如果需要）
+                element.addEventListener('click', (e) => {
+                    // 如果在拖动过程中鼠标移动了很小的距离，也可能触发click
+                    // 这里可以根据需要添加逻辑，例如检查拖动距离，如果很小则认为是点击
+                    // 如果只是想阻止拖动后的点击，可以在 mouseup 中设置一个标志
+                    // 但简单的拖动通常不需要阻止 click
+                }, true); // 使用捕获阶段，更早阻止
+            }
+            function adjustWindowPositionOnClick(buttonElement) {
+                if (!buttonElement) return;
+
+                buttonElement.addEventListener('click', () => {
+                    // 稍微延迟执行，确保 Dify 脚本有机会先处理点击事件并可能显示窗口
+                    requestAnimationFrame(() => { // 或者 setTimeout(..., 0)
+                        const windowElement = document.getElementById('dify-chatbot-bubble-window');
+                    if (!windowElement) {
+                        console.warn('Chat window element not found immediately after click.');
+                    // 如果窗口是动画显示的，可能需要更复杂的逻辑或等待特定类名出现
+                    return;
+                }
+
+                const buttonRect = buttonElement.getBoundingClientRect();
+                const viewportHeight = window.innerHeight;
+
+                // 获取窗口的计算高度 (将 rem 转换为 px)
+                let windowHeight = 0;
+                try {
+                   windowHeight = parseFloat(getComputedStyle(windowElement).height);
+                   // 如果高度是 'auto' 或无效，可以尝试 offsetHeight 或设置一个默认值
+                   if (isNaN(windowHeight) || windowHeight <= 0) {
+                        windowHeight = windowElement.offsetHeight || 640; // 40rem 大约是 640px (假设 1rem=16px)，或者用 offsetHeight
+                        console.warn("Could not get computed height, using offsetHeight or default.");
+                   }
+                } catch(e) {
+                    windowHeight = 640; // Fallback
+                    console.error("Error getting window height:", e);
+                }
+
+
+                // 检查下方空间是否足够 (加上一点小间隙，比如 10px)
+                const spaceBelow = viewportHeight - buttonRect.bottom;
+                const requiredSpace = windowHeight + 10; // 窗口高度 + 间隙
+
+                // 检查上方空间是否足够
+                const spaceAbove = buttonRect.top;
+
+                if (spaceBelow < requiredSpace && spaceAbove >= requiredSpace) {
+                    // 下方空间不足，且上方空间足够 -> 向上展开
+                    // 设置窗口的 bottom 属性，使其底部对齐按钮顶部 (留点间隙)
+                    windowElement.style.top = 'auto';
+                    windowElement.style.bottom = `${viewportHeight - buttonRect.top + 5}px`; // 按钮上方 5px
+                     console.log("Opening upwards");
+                } else {
+                    // 下方空间足够 或 上方空间不足 -> 默认向下展开
+                    // 设置窗口的 top 属性，使其顶部对齐按钮底部 (留点间隙)
+                     windowElement.style.bottom = 'auto';
+                    windowElement.style.top = `${buttonRect.bottom + 5}px`; // 按钮下方 5px
+                     console.log("Opening downwards (default)");
+                }
+
+                // 同时，确保窗口不会横向超出屏幕
+                 const windowRect = windowElement.getBoundingClientRect();
+                 if (windowRect.right > window.innerWidth) {
+                    windowElement.style.left = 'auto';
+                    windowElement.style.right = '10px'; // 离右边框 10px
+                 } else if (windowRect.left < 0) {
+                    windowElement.style.right = 'auto';
+                    windowElement.style.left = '10px'; // 离左边框 10px
+                 }
+                 // 如果 Dify 默认就是根据按钮左右定位的，可能不需要显式设置 left/right
+                 // 但如果它总是靠右/靠左，这里可以强制调整
+
+                }); // 结束 requestAnimationFrame
+                }); // 结束 click listener
+            }
+             try {
+                const dataString = localStorage.getItem('spcData');
+                const uslString = localStorage.getItem('spcUSL');
+                const lslString = localStorage.getItem('spcLSL');
+                if (dataString) rawData = JSON.parse(dataString);
+                else throw new Error("localStorage 中未找到'spcData'。");
+                USL = (uslString && uslString !== 'null') ? parseFloat(JSON.parse(uslString)) : null;
+                LSL = (lslString && lslString !== 'null') ? parseFloat(JSON.parse(lslString)) : null;
+                if (isNaN(USL)) USL = null;
+                if (isNaN(LSL)) LSL = null;
+                calculateAndDisplay();
+                            const generateReportBtn = document.getElementById('generate-report');
+            const reportOutputContainer = document.getElementById('report-output-container');
+            const reportOutputTextarea = document.getElementById('report-output');
+            const userContextTextarea = document.getElementById('user-context');
+            const copyReportBtn = document.getElementById('copy-report');
+
+            if (generateReportBtn) {
+                generateReportBtn.addEventListener('click', function() {
+                        // 确保所有计算已完成并且全局变量已填充
+                        if (typeof iBar === 'undefined') { // 检查一个关键变量是否已计算
+                        alert("请先等待分析结果加载完成。");
+                        return;
+                    }
+
+                                            const userContext = userContextTextarea.value.trim();
+                        const results = {
+                        k: iValues.length, // 使用过滤后的 iValues 长度
+                        iBar: iBar,
+                        mrBar: mrBar,
+                        sigmaMRbar: sigmaMRbar,
+                        overallStdDevS: stdDev(iValues, true), // 确保使用最新的 s
+                        USL: USL,
+                        LSL: LSL,
+                        iUCL: iUCL, iCL: iCL, iLCL: iLCL,
+                        iUCL2Sigma: iBar + 2 * sigmaMRbar, iLCL2Sigma: iBar - 2 * sigmaMRbar,
+                        iUCL1Sigma: iBar + 1 * sigmaMRbar, iLCL1Sigma: iBar - 1 * sigmaMRbar,
+                        mrUCL: mrUCL, mrCL: mrCL, mrLCL: mrLCL,
+                        skewness: skewness(iValues), // 假设 iValues 是全局的
+                        kurtosis: kurtosis(iValues),
+                        normalityConclusionText: document.getElementById('normality-conclusion') ? document.getElementById('normality-conclusion').innerHTML : "N/A",
+                        stabilityMessage: document.getElementById('stability-analysis') ? document.getElementById('stability-analysis').innerHTML : "N/A",
+                        violations: window.currentViolations || {}, // 假设 violations 存在全局或能访问
+                        ruleDescriptions: window.currentRuleDescriptions || {}, // 假设 ruleDescriptions 存在全局
+                        iValues: iValues, // 用于提取违规点数值
+                        mrPointsOutOfControlIndices: window.currentMrViolationsIndices || [], // 假设 MR 违规点索引列表存在全局
+                        mrValues: mrValues, // 使用全局的有效 mrValues
+                        Cp_MRbar: (USL !== null && LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - LSL) / (6 * sigmaMRbar) : NaN,
+                        Cpk_MRbar: Math.min(
+                            (USL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - iBar) / (3 * sigmaMRbar) : NaN,
+                            (LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (iBar - LSL) / (3 * sigmaMRbar) : NaN
+                        ),
+                        CpU_MRbar: (USL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - iBar) / (3 * sigmaMRbar) : NaN,
+                        CpL_MRbar: (LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (iBar - LSL) / (3 * sigmaMRbar) : NaN,
+                        Pp: (USL !== null && LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - LSL) / (6 * stdDev(iValues, true)) : NaN,
+                        Ppk: Math.min(
+                             (USL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - iBar) / (3 * stdDev(iValues, true)) : NaN,
+                             (LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (iBar - LSL) / (3 * stdDev(iValues, true)) : NaN
+                        ),
+                        PpU_s: (USL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - iBar) / (3 * stdDev(iValues, true)) : NaN,
+                        PpL_s: (LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (iBar - LSL) / (3 * stdDev(iValues, true)) : NaN,
+                        interpretationTextShort: document.getElementById('interpretation') ? document.getElementById('interpretation').textContent.split('。')[0] + '。' : "N/A" // 简化解释
+                    };
+                    // 在 calculateAndDisplay 中将 violations 和 ruleDescriptions 赋值给全局变量或通过其他方式传递
+                    // 例如: window.currentViolations = ruleCheckResult.violations;
+                    //       window.currentRuleDescriptions = ruleCheckResult.descriptions;
+                    //       window.currentMrViolationsIndices = mrPointsOutOfControlIndices;
+
+                                            const reportText = generateIMRReportText(results, userContext);
+                        reportOutputTextarea.value = reportText;
+                        reportOutputContainer.style.display = 'block';
+                    });
+                }
+
+                if (copyReportBtn) {
+                    copyReportBtn.addEventListener('click', function() {
+                        reportOutputTextarea.select();
+                        try {
+                            document.execCommand('copy'); // 旧 API，兼容性好
+                        alert('报告已复制到剪贴板！');
+                    } catch (err) {
+                        // 尝试新的 Clipboard API
+                                                    navigator.clipboard.writeText(reportOutputTextarea.value).then(function() {
+                            alert('报告已复制到剪贴板！');
+                        }, function(clipboardErr) {
+                            alert('复制失败，请手动复制。');
+                            console.error('Clipboard API copy failed: ', clipboardErr);
+                        });
+                    }
+                });
+            }
+
+            // --- 导出功能事件处理 ---
+            const exportPdfBtn = document.getElementById('export-pdf');
+            const exportExcelBtn = document.getElementById('export-excel');
+            const exportStatus = document.getElementById('export-status');
+
+            function showExportStatus(message, isSuccess = true) {
+                exportStatus.textContent = message;
+                exportStatus.style.display = 'block';
+                exportStatus.style.backgroundColor = isSuccess ? '#d1fae5' : '#fee2e2';
+                exportStatus.style.color = isSuccess ? '#065f46' : '#991b1b';
+                exportStatus.style.border = `1px solid ${isSuccess ? '#6ee7b7' : '#fca5a5'}`;
+                
+                setTimeout(() => {
+                    exportStatus.style.display = 'none';
+                }, 3000);
+            }
+
+            if (exportPdfBtn) {
+                exportPdfBtn.addEventListener('click', async function() {
+                    try {
+                        // 确保数据已加载
+                        if (typeof iBar === 'undefined') {
+                            showExportStatus('请先等待分析结果加载完成', false);
+                            return;
+                        }
+
+                        exportPdfBtn.disabled = true;
+                        exportPdfBtn.textContent = '生成中...';
+
+                        // 准备报告文本
+                        const userContext = userContextTextarea ? userContextTextarea.value.trim() : '';
+                        const results = {
+                            k: iValues.length,
+                            iBar: iBar,
+                            mrBar: mrBar,
+                            sigmaMRbar: sigmaMRbar,
+                            overallStdDevS: stdDev(iValues, true),
+                            USL: USL,
+                            LSL: LSL,
+                            iUCL: iUCL,
+                            iCL: iCL,
+                            iLCL: iLCL,
+                            iUCL2Sigma: iBar + 2 * sigmaMRbar,
+                            iLCL2Sigma: iBar - 2 * sigmaMRbar,
+                            iUCL1Sigma: iBar + 1 * sigmaMRbar,
+                            iLCL1Sigma: iBar - 1 * sigmaMRbar,
+                            mrUCL: mrUCL,
+                            mrCL: mrCL,
+                            mrLCL: mrLCL,
+                            skewness: skewness(iValues),
+                            kurtosis: kurtosis(iValues),
+                            normalityConclusionText: document.getElementById('normality-conclusion') ? document.getElementById('normality-conclusion').innerHTML : "N/A",
+                            stabilityMessage: document.getElementById('stability-analysis') ? document.getElementById('stability-analysis').innerHTML : "N/A",
+                            violations: window.currentViolations || {},
+                            ruleDescriptions: window.currentRuleDescriptions || {},
+                            iValues: iValues,
+                            mrPointsOutOfControlIndices: window.currentMrViolationsIndices || [],
+                            mrValues: mrValues,
+                            Cp_MRbar: (USL !== null && LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - LSL) / (6 * sigmaMRbar) : NaN,
+                            Cpk_MRbar: Math.min(
+                                (USL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - iBar) / (3 * sigmaMRbar) : NaN,
+                                (LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (iBar - LSL) / (3 * sigmaMRbar) : NaN
+                            ),
+                            CpU_MRbar: (USL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - iBar) / (3 * sigmaMRbar) : NaN,
+                            CpL_MRbar: (LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (iBar - LSL) / (3 * sigmaMRbar) : NaN,
+                            Pp: (USL !== null && LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - LSL) / (6 * stdDev(iValues, true)) : NaN,
+                            Ppk: Math.min(
+                                (USL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - iBar) / (3 * stdDev(iValues, true)) : NaN,
+                                (LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (iBar - LSL) / (3 * stdDev(iValues, true)) : NaN
+                            ),
+                            PpU_s: (USL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - iBar) / (3 * stdDev(iValues, true)) : NaN,
+                            PpL_s: (LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (iBar - LSL) / (3 * stdDev(iValues, true)) : NaN,
+                            interpretationTextShort: document.getElementById('interpretation') ? document.getElementById('interpretation').textContent.split('。')[0] + '。' : "N/A"
+                        };
+
+                        const reportText = generateIMRReportText(results, userContext);
+
+                        // 生成PDF
+                        const result = await generatePDFReport({
+                            title: 'I-MR 控制图分析报告',
+                            reportText: reportText,
+                            charts: {
+                                individual: window.currentCharts?.i,
+                                movingRange: window.currentCharts?.mr,
+                                normality: window.currentCharts?.normality
+                            },
+                            chartType: 'imr'
+                        });
+
+                        if (result.success) {
+                            showExportStatus(`PDF报告已生成: ${result.filename}`, true);
+                        } else {
+                            showExportStatus(`生成PDF失败: ${result.error}`, false);
+                        }
+                    } catch (error) {
+                        console.error('导出PDF时出错:', error);
+                        showExportStatus(`导出失败: ${error.message}`, false);
+                    } finally {
+                        exportPdfBtn.disabled = false;
+                        exportPdfBtn.innerHTML = '<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg> 导出PDF报告';
+                    }
+                });
+            }
+
+            if (exportExcelBtn) {
+                exportExcelBtn.addEventListener('click', function() {
+                    try {
+                        // 确保数据已加载
+                        if (typeof iBar === 'undefined') {
+                            showExportStatus('请先等待分析结果加载完成', false);
+                            return;
+                        }
+
+                        exportExcelBtn.disabled = true;
+                        exportExcelBtn.textContent = '导出中...';
+
+                        // 准备导出数据
+                        const exportData = {
+                            individualValues: iValues,
+                            movingRanges: mrValues,
+                            iUCL: iUCL,
+                            iCL: iCL,
+                            iLCL: iLCL,
+                            mrUCL: mrUCL,
+                            mrCL: mrCL,
+                            mrLCL: mrLCL,
+                            iViolations: [...new Set(Object.values(window.currentViolations || {}).flat())],
+                            mrViolations: window.currentMrViolationsIndices || [],
+                            totalPoints: iValues.length,
+                            mean: iBar,
+                            stdDev: sigmaMRbar,
+                            USL: USL,
+                            LSL: LSL,
+                            Cp: (USL !== null && LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - LSL) / (6 * sigmaMRbar) : undefined,
+                            Cpk: Math.min(
+                                (USL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (USL - iBar) / (3 * sigmaMRbar) : Infinity,
+                                (LSL !== null && isFinite(sigmaMRbar) && sigmaMRbar !== 0) ? (iBar - LSL) / (3 * sigmaMRbar) : Infinity
+                            ),
+                            Pp: (USL !== null && LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - LSL) / (6 * stdDev(iValues, true)) : undefined,
+                            Ppk: Math.min(
+                                (USL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (USL - iBar) / (3 * stdDev(iValues, true)) : Infinity,
+                                (LSL !== null && isFinite(stdDev(iValues, true)) && stdDev(iValues, true) !== 0) ? (iBar - LSL) / (3 * stdDev(iValues, true)) : Infinity
+                            ),
+                            skewness: skewness(iValues),
+                            kurtosis: kurtosis(iValues)
+                        };
+
+                        // 导出Excel
+                        const result = exportToExcel({
+                            chartType: 'imr',
+                            data: exportData
+                        });
+
+                        if (result.success) {
+                            showExportStatus(`Excel文件已生成: ${result.filename}`, true);
+                        } else {
+                            showExportStatus(`生成Excel失败: ${result.error}`, false);
+                        }
+                    } catch (error) {
+                        console.error('导出Excel时出错:', error);
+                        showExportStatus(`导出失败: ${error.message}`, false);
+                    } finally {
+                        exportExcelBtn.disabled = false;
+                        exportExcelBtn.innerHTML = '<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.884 6.68a.5.5 0 1 0-.768.64L7.349 10l-2.233 2.68a.5.5 0 0 0 .768.64L8 10.781l2.116 2.54a.5.5 0 0 0 .768-.641L8.651 10l2.233-2.68a.5.5 0 0 0-.768-.64L8 9.219l-2.116-2.54z"/><path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/></svg> 导出Excel数据';
+                    }
+                });
+            }
+
+             } catch (error) {
+                 console.error("无法从 localStorage 加载或解析数据:", error);
+                 displayError("错误: 无法加载或解析所需数据 - " + error.message + "。请确保从首页正确导航。");
+                 return;
+             }
+             
+             // 在 calculateAndDisplay 中保存必要的全局变量
+             window.currentViolations = window.currentViolations || {};
+             window.currentRuleDescriptions = window.currentRuleDescriptions || {};
+             window.currentMrViolationsIndices = window.currentMrViolationsIndices || [];
+             
+             window.addEventListener('resize', () => { if (window.currentCharts?.i) window.currentCharts.i.resize(); if (window.currentCharts?.mr) window.currentCharts.mr.resize(); if (window.currentCharts?.normality) window.currentCharts.normality.resize(); });
+         });
+
+    </script>
+
+</body>
+</html>

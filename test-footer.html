@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>页脚测试页面 - 库卡中国SPC工具</title>
+    <script src="spc-utils.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f8f9fa;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .main-content {
+            flex: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            color: #e67e22;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .demo-section {
+            margin: 30px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            border: 1px solid #e9ecef;
+        }
+        
+        .demo-section h2 {
+            color: #495057;
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+        }
+        
+        .demo-section p {
+            color: #6c757d;
+            line-height: 1.6;
+        }
+        
+        .code-block {
+            background: #f1f3f4;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        
+        .feature-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .feature-list li {
+            padding: 10px 0;
+            border-bottom: 1px solid #e9ecef;
+            color: #495057;
+        }
+        
+        .feature-list li:last-child {
+            border-bottom: none;
+        }
+        
+        .feature-list li::before {
+            content: '✓';
+            color: #e67e22;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-content">
+        <h1>🎯 库卡中国 SPC 质量分析工具 - 页脚展示</h1>
+        
+        <div class="demo-section">
+            <h2>页脚功能说明</h2>
+            <p>本页面展示了统一的页脚组件，该组件已集成到所有 SPC 分析工具页面中。</p>
+        </div>
+        
+        <div class="demo-section">
+            <h2>页脚特性</h2>
+            <ul class="feature-list">
+                <li>统一的视觉风格，与整体页面设计保持一致</li>
+                <li>清晰的技术支持信息展示</li>
+                <li>响应式设计，适配不同屏幕尺寸</li>
+                <li>打印时自动隐藏，节省纸张</li>
+                <li>可点击的邮箱链接，方便用户联系</li>
+                <li>包含公司品牌标识和版权信息</li>
+            </ul>
+        </div>
+        
+        <div class="demo-section">
+            <h2>使用方法</h2>
+            <p>在任何页面中添加页脚只需要两步：</p>
+            <div class="code-block">
+// 1. 引入 spc-utils.js
+&lt;script src="spc-utils.js"&gt;&lt;/script&gt;
+
+// 2. 在页面加载完成后调用
+document.addEventListener('DOMContentLoaded', () => {
+    addFooterToPage();
+});
+            </div>
+        </div>
+        
+        <div class="demo-section">
+            <h2>自定义选项</h2>
+            <p>如果需要自定义技术支持信息，可以传入配置对象：</p>
+            <div class="code-block">
+addFooterToPage({
+    department: '自定义部门',
+    supportPerson: '技术人员姓名',
+    email: 'custom@email.com'
+});
+            </div>
+        </div>
+        
+        <div class="demo-section">
+            <h2>响应式效果</h2>
+            <p>请尝试调整浏览器窗口大小，观察页脚在不同屏幕尺寸下的表现。在移动设备上，页脚会自动调整布局以适应小屏幕。</p>
+        </div>
+    </div>
+    
+    <script>
+        // 页面加载完成后添加页脚
+        document.addEventListener('DOMContentLoaded', () => {
+            addFooterToPage();
+        });
+    </script>
+</body>
+</html> 

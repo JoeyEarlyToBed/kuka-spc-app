@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>测试jsPDF加载</title>
+</head>
+<body>
+    <h1>jsPDF加载测试</h1>
+    <div id="status"></div>
+    <button id="testBtn" style="margin-top: 20px; padding: 10px;">测试创建PDF</button>
+    
+    <script src="jspdf.umd.min.js"></script>
+    <script>
+        // 等待DOM加载完成
+        document.addEventListener('DOMContentLoaded', function() {
+            const statusDiv = document.getElementById('status');
+            const testBtn = document.getElementById('testBtn');
+            
+            // 检查jsPDF是否加载
+            if (typeof window.jspdf !== 'undefined') {
+                statusDiv.innerHTML = '<p style="color: green;">✓ window.jspdf 已定义</p>';
+                console.log('window.jspdf:', window.jspdf);
+            } else if (typeof window.jsPDF !== 'undefined') {
+                statusDiv.innerHTML = '<p style="color: green;">✓ window.jsPDF 已定义</p>';
+                console.log('window.jsPDF:', window.jsPDF);
+            } else if (typeof jsPDF !== 'undefined') {
+                statusDiv.innerHTML = '<p style="color: green;">✓ jsPDF 已定义（全局）</p>';
+                console.log('jsPDF:', jsPDF);
+            } else {
+                statusDiv.innerHTML = '<p style="color: red;">✗ jsPDF 未找到</p>';
+                console.log('Window对象:', window);
+                console.log('检查可能的位置:');
+                console.log('- window.jspdf:', window.jspdf);
+                console.log('- window.jsPDF:', window.jsPDF);
+                console.log('- window.JSPDF:', window.JSPDF);
+                console.log('- 全局 jsPDF:', typeof jsPDF);
+            }
+            
+            // 测试按钮
+            testBtn.addEventListener('click', function() {
+                try {
+                    // 尝试不同的方式访问jsPDF
+                    let pdf;
+                    if (typeof window.jspdf !== 'undefined' && window.jspdf.jsPDF) {
+                        pdf = new window.jspdf.jsPDF();
+                        statusDiv.innerHTML += '<p style="color: green;">✓ 使用 window.jspdf.jsPDF 创建PDF成功</p>';
+                    } else if (typeof window.jsPDF !== 'undefined') {
+                        pdf = new window.jsPDF();
+                        statusDiv.innerHTML += '<p style="color: green;">✓ 使用 window.jsPDF 创建PDF成功</p>';
+                    } else if (typeof jsPDF !== 'undefined') {
+                        pdf = new jsPDF();
+                        statusDiv.innerHTML += '<p style="color: green;">✓ 使用全局 jsPDF 创建PDF成功</p>';
+                    } else {
+                        throw new Error('jsPDF 构造函数未找到');
+                    }
+                    
+                    pdf.text('Hello world!', 10, 10);
+                    pdf.save('test.pdf');
+                } catch (error) {
+                    statusDiv.innerHTML += '<p style="color: red;">✗ 创建PDF失败: ' + error.message + '</p>';
+                    console.error('错误详情:', error);
+                }
+            });
+        });
+    </script>
+</body>
+</html> 
